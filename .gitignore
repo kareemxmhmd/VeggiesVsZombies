@@ -1,0 +1,15 @@
+# Build outputs
+build/
+out/
+cmake-build-*/
+
+# Compiled binaries & save data
+*.exe
+*.obj
+*.o
+*.a
+highscore.dat
+
+# IDE / Editor folders
+.vs/
+.vscode/
