@@ -69,6 +69,7 @@ void WeatherSystem::Init() {
     lightningElapsed_ = 0.0f;
     lightningIntensity_ = 0.0f;
     lightningActive_ = false;
+    lightningJustTriggered_ = false;
 
     moonbeams_.clear();
     moonbeams_.reserve(4);
@@ -114,9 +115,11 @@ void WeatherSystem::Init() {
 
 void WeatherSystem::Update(float dt) {
     if (dt <= 0.0f) {
+        lightningJustTriggered_ = false;
         return;
     }
 
+    lightningJustTriggered_ = false;
     elapsed_ += dt;
     const Vector2 rainDir = GetRainDirection();
     const float minWrapX = -220.0f;
@@ -172,6 +175,7 @@ void WeatherSystem::Update(float dt) {
         nextLightningTimer_ -= dt;
         if (nextLightningTimer_ <= 0.0f) {
             lightningActive_ = true;
+            lightningJustTriggered_ = true;
             lightningElapsed_ = 0.0f;
             lightningIntensity_ = 0.0f;
             nextLightningTimer_ = RandomFloat(20.0f, 30.0f);
@@ -303,4 +307,8 @@ void WeatherSystem::DrawLightningFlash() const {
 
 float WeatherSystem::GetLightningIntensity() const {
     return std::clamp(lightningIntensity_, 0.0f, 1.0f);
+}
+
+bool WeatherSystem::WasLightningJustTriggered() const {
+    return lightningJustTriggered_;
 }

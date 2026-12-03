@@ -14,6 +14,7 @@ public:
     void DrawLightningFlash() const;
 
     float GetLightningIntensity() const;
+    bool WasLightningJustTriggered() const;
 
 private:
     struct Moonbeam {
@@ -64,4 +65,5 @@ private:
     float lightningElapsed_ = 0.0f;
     float lightningIntensity_ = 0.0f;
     bool lightningActive_ = false;
+    bool lightningJustTriggered_ = false;
 };

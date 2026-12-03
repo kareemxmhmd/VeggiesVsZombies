@@ -159,6 +159,34 @@ constexpr float kChainsawSparkInterval = 0.05f; // 20 Hz continuous spark emissi
 constexpr int kMaxDynamicLights = 16;
 constexpr const char* kHighScoreFile = "highscore.dat";
 
+void ComputeViewportTransform(int windowW, int windowH, float& outScale, float& outOffsetX, float& outOffsetY) {
+    const float targetW = static_cast<float>(Config::ScreenWidth);
+    const float targetH = static_cast<float>(Config::ScreenHeight);
+    if (windowW <= 0 || windowH <= 0) {
+        outScale = 1.0f;
+        outOffsetX = 0.0f;
+        outOffsetY = 0.0f;
+        return;
+    }
+    const float sx = static_cast<float>(windowW) / targetW;
+    const float sy = static_cast<float>(windowH) / targetH;
+    outScale = std::min(sx, sy);
+    if (outScale <= 0.0001f) {
+        outScale = 1.0f;
+    }
+    outOffsetX = (static_cast<float>(windowW) - targetW * outScale) * 0.5f;
+    outOffsetY = (static_cast<float>(windowH) - targetH * outScale) * 0.5f;
+}
+
+void UpdateViewportMouseMapping() {
+    float scale = 1.0f;
+    float offsetX = 0.0f;
+    float offsetY = 0.0f;
+    ComputeViewportTransform(GetScreenWidth(), GetScreenHeight(), scale, offsetX, offsetY);
+    SetMouseOffset(static_cast<int>(-offsetX), static_cast<int>(-offsetY));
+    SetMouseScale(1.0f / scale, 1.0f / scale);
+}
+
 Rectangle GetMainMenuStartRect() {
     return Rectangle{static_cast<float>(Config::ScreenWidth) * 0.5f - 150.0f, 294.0f, 300.0f, 58.0f};
 }
@@ -454,6 +482,10 @@ void Game::LoadGpuResources() {
 
     assets_.Load();
     worldTarget_ = LoadRenderTexture(Config::ScreenWidth, Config::ScreenHeight);
+    screenTarget_ = LoadRenderTexture(Config::ScreenWidth, Config::ScreenHeight);
+    if (screenTarget_.texture.id > 0) {
+        SetTextureFilter(screenTarget_.texture, TEXTURE_FILTER_BILINEAR);
+    }
 
     const std::string shaderPath = ResolveShaderPath("assets/shaders/re4_atmosphere.fs");
     if (!shaderPath.empty()) {
@@ -488,6 +520,7 @@ void Game::LoadGpuResources() {
 
 void Game::Init() {
     LoadGpuResources();
+    audio_.Init();
     LoadBestWave();
     ResetRun(GameState::MainMenu, true);
 }
@@ -565,12 +598,36 @@ void Game::UpdateBestWave() {
 }
 
 void Game::Update(float dt) {
+    UpdateViewportMouseMapping();
+
+    if (IsKeyPressed(KEY_F11) || ((IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)) && IsKeyPressed(KEY_ENTER))) {
+        ToggleBorderlessWindowed();
+    }
+
+    auto updateAudioState = [&](bool playing, bool paused) {
+        bool hasChainsaw = false;
+        bool chainsawAttacking = false;
+        if (playing && !paused) {
+            for (const Zombie& z : zombies_) {
+                if (z.alive && z.type == ZombieType::Chainsaw) {
+                    hasChainsaw = true;
+                    if (z.animState == AnimState::Attack) {
+                        chainsawAttacking = true;
+                        break;
+                    }
+                }
+            }
+        }
+        audio_.Update(playing, paused, hasChainsaw, chainsawAttacking, weather_.WasLightningJustTriggered());
+    };
+
     if (state_ == GameState::MainMenu) {
         elapsedTime_ += dt;
         cameraShake_.Update(dt);
         particles_.Update(dt);
         weather_.Update(dt);
         decals_.Update(dt);
+        updateAudioState(false, false);
 
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
             (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
@@ -581,6 +638,7 @@ void Game::Update(float dt) {
     }
 
     if (state_ == GameState::Paused) {
+        updateAudioState(false, true);
         if (IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE)) {
             state_ = GameState::Playing;
             return;
@@ -605,6 +663,7 @@ void Game::Update(float dt) {
     decals_.Update(dt);
 
     if (state_ == GameState::GameOver) {
+        updateAudioState(false, false);
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
             StartNewRun();
             return;
@@ -626,11 +685,15 @@ void Game::Update(float dt) {
 
     water_ += Config::WaterRegenPerSec * dt;
     heroes_.Update(dt);
-    if (grenadierAiming_ && !heroes_.CanActivate(HeroType::Grenadier)) {
-        grenadierAiming_ = false;
+    if (grenadierAiming_) {
+        const Hero& grenadier = heroes_.GetHero(HeroType::Grenadier);
+        if (grenadier.isCrafting || grenadier.currentAmmo <= 0) {
+            grenadierAiming_ = false;
+        }
     }
     HandleInput();
     if (state_ != GameState::Playing) {
+        updateAudioState(false, state_ == GameState::Paused);
         return;
     }
     UpdateWaveSpawner(dt);
@@ -641,11 +704,21 @@ void Game::Update(float dt) {
         UpdatePlant(plant, dt, zombies_, projectiles_, effects_);
     }
 
+    bool playedEggplant = false;
+    bool playedCucumber = false;
     for (std::size_t i = projBeforePlants; i < projectiles_.size(); ++i) {
         particles_.EmitMuzzleFlash(projectiles_[i].position, GetMuzzleFlashColor(projectiles_[i].type), 15.0f);
+        if (projectiles_[i].type == ProjectileType::EggplantShot && !playedEggplant) {
+            audio_.PlayEggplantShoot();
+            playedEggplant = true;
+        } else if (projectiles_[i].type == ProjectileType::CucumberDroplet && !playedCucumber) {
+            audio_.PlayCucumberShoot();
+            playedCucumber = true;
+        }
     }
 
     if (effects_.size() > effectsBeforePlants) {
+        audio_.PlayPotatoMineExplosion();
         for (std::size_t i = effectsBeforePlants; i < effects_.size(); ++i) {
             particles_.EmitExplosion(effects_[i].position, effects_[i].maxRadius);
             decals_.AddScorchCrater(effects_[i].position, effects_[i].maxRadius * 0.72f);
@@ -703,6 +776,8 @@ void Game::Update(float dt) {
         grenadierAiming_ = false;
         shovelActive_ = false;
     }
+
+    updateAudioState(state_ == GameState::Playing, state_ == GameState::Paused);
 }
 
 void Game::Draw() const {
@@ -710,9 +785,16 @@ void Game::Draw() const {
         BeginTextureMode(worldTarget_);
         DrawWorld();
         EndTextureMode();
+    }
 
-        ClearBackground(BLACK);
+    const bool useScreenTarget = (screenTarget_.id > 0);
+    if (useScreenTarget) {
+        BeginTextureMode(screenTarget_);
+    }
 
+    ClearBackground(BLACK);
+
+    if (worldTarget_.id > 0) {
         if (atmosphereShader_.id > 0) {
             const float shieldFlag = heroes_.IsWallShieldActive() ? 1.0f : 0.0f;
             const float lightningFlash = weather_.GetLightningIntensity();
@@ -827,6 +909,22 @@ void Game::Draw() const {
     std::snprintf(fpsText, sizeof(fpsText), "%d FPS", GetFPS());
     DrawUiText(assets_.GetUiFont(), fpsText, static_cast<float>(Config::ScreenWidth - 78),
                static_cast<float>(Config::ScreenHeight - 24), 15.0f, Color{168, 198, 152, 220});
+
+    if (useScreenTarget) {
+        EndTextureMode();
+
+        ClearBackground(BLACK);
+        float scale = 1.0f;
+        float offsetX = 0.0f;
+        float offsetY = 0.0f;
+        ComputeViewportTransform(GetScreenWidth(), GetScreenHeight(), scale, offsetX, offsetY);
+
+        const Rectangle src{0.0f, 0.0f, static_cast<float>(screenTarget_.texture.width),
+                            -static_cast<float>(screenTarget_.texture.height)};
+        const Rectangle dst{offsetX, offsetY, static_cast<float>(Config::ScreenWidth) * scale,
+                            static_cast<float>(Config::ScreenHeight) * scale};
+        DrawTexturePro(screenTarget_.texture, src, dst, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+    }
 }
 
 void Game::DrawWorld() const {
@@ -883,6 +981,10 @@ void Game::Shutdown() {
         UnloadRenderTexture(worldTarget_);
         worldTarget_ = RenderTexture2D{};
     }
+    if (screenTarget_.id > 0) {
+        UnloadRenderTexture(screenTarget_);
+        screenTarget_ = RenderTexture2D{};
+    }
     if (atmosphereShader_.id > 0) {
         UnloadShader(atmosphereShader_);
         atmosphereShader_ = Shader{};
@@ -897,6 +999,7 @@ void Game::Shutdown() {
     dynLightColorsLoc_ = -1;
     lightningFlashLoc_ = -1;
 
+    audio_.Shutdown();
     assets_.Unload();
     gpuResourcesLoaded_ = false;
 }
@@ -960,7 +1063,8 @@ void Game::HandleInput() {
                                                        GetMuzzleFlashColor(projectiles_[i].type), 24.0f);
                         }
                     }
-                    grenadierAiming_ = false;
+                    const Hero& updated = heroes_.GetHero(HeroType::Grenadier);
+                    grenadierAiming_ = (!updated.isCrafting && updated.currentAmmo > 0);
                 } else if (heroes_.CanActivate(HeroType::Grenadier)) {
                     grenadierAiming_ = true;
                     selectedPlant_.reset();
@@ -969,6 +1073,11 @@ void Game::HandleInput() {
                 grenadierAiming_ = false;
                 const std::size_t projBefore = projectiles_.size();
                 if (heroes_.TryActivate(hero.type, false, mousePos, zombies_, projectiles_)) {
+                    if (hero.type == HeroType::Archer) {
+                        audio_.PlayArrowWhistle();
+                    } else if (hero.type == HeroType::Defender) {
+                        audio_.PlayShieldActivate();
+                    }
                     for (std::size_t i = projBefore; i < projectiles_.size(); ++i) {
                         particles_.EmitMuzzleFlash(projectiles_[i].position, GetMuzzleFlashColor(projectiles_[i].type),
                                                    24.0f);
@@ -1024,7 +1133,8 @@ void Game::HandleInput() {
                                                        GetMuzzleFlashColor(projectiles_[j].type), 24.0f);
                         }
                     }
-                    grenadierAiming_ = false;
+                    const Hero& updated = heroes_.GetHero(HeroType::Grenadier);
+                    grenadierAiming_ = (!updated.isCrafting && updated.currentAmmo > 0);
                 } else if (heroes_.CanActivate(HeroType::Grenadier)) {
                     grenadierAiming_ = true;
                     selectedPlant_.reset();
@@ -1035,6 +1145,11 @@ void Game::HandleInput() {
             grenadierAiming_ = false;
             const std::size_t projBefore = projectiles_.size();
             if (heroes_.TryActivate(heroes[i].type, true, mousePos, zombies_, projectiles_)) {
+                if (heroes[i].type == HeroType::Archer) {
+                    audio_.PlayArrowWhistle();
+                } else if (heroes[i].type == HeroType::Defender) {
+                    audio_.PlayShieldActivate();
+                }
                 for (std::size_t j = projBefore; j < projectiles_.size(); ++j) {
                     particles_.EmitMuzzleFlash(projectiles_[j].position, GetMuzzleFlashColor(projectiles_[j].type),
                                                24.0f);
@@ -1072,7 +1187,8 @@ void Game::HandleInput() {
                                                24.0f);
                 }
             }
-            grenadierAiming_ = false;
+            const Hero& updated = heroes_.GetHero(HeroType::Grenadier);
+            grenadierAiming_ = (!updated.isCrafting && updated.currentAmmo > 0);
         }
         return;
     }
@@ -1136,7 +1252,7 @@ void Game::SpawnWaveZombie() {
 
     if (spawnBossNow) {
         bossSpawnedThisWave_ = true;
-        constexpr float bossRadius = 38.0f;
+        constexpr float bossRadius = 48.0f;
         const int minY = static_cast<int>(Config::LawnBounds.y + bossRadius + 10.0f);
         const int maxY = static_cast<int>(Config::LawnBounds.y + Config::LawnBounds.height - bossRadius - 10.0f);
         const float spawnY = static_cast<float>(GetRandomValue(minY, maxY));
@@ -1235,6 +1351,7 @@ void Game::DetonateGrenade(const Projectile& grenade) {
     decals_.AddScorchCrater(grenade.targetPosition, grenade.blastRadius * 0.72f);
     particles_.EmitExplosion(grenade.targetPosition, grenade.blastRadius);
     cameraShake_.Trigger(11.0f, 0.38f);
+    audio_.PlayGrenadierExplosion();
 }
 
 void Game::UpdateProjectiles(float dt) {
@@ -1481,7 +1598,8 @@ void Game::DrawPlacementPreview() const {
 }
 
 void Game::DrawGrenadierAimingPreview() const {
-    if (!grenadierAiming_ || !heroes_.CanActivate(HeroType::Grenadier)) {
+    const Hero& grenadier = heroes_.GetHero(HeroType::Grenadier);
+    if (!grenadierAiming_ || grenadier.isCrafting || grenadier.currentAmmo <= 0) {
         return;
     }
 
@@ -1660,13 +1778,15 @@ void Game::DrawHud() const {
         DrawUiText(uiFont, def.hotkeyLabel, keyBadge.x + 3.5f, keyBadge.y + 2.0f, 11.5f, Config::ColorTextMuted);
     }
 
-    // 3 Hero skill cards with radial + vertical cooldown overlays (center-right)
+    // 3 Hero skill cards with ammo pips / crafting progress / radial cooldown overlays (center-right)
     const auto& heroes = heroes_.GetHeroes();
     for (std::size_t i = 0; i < heroes.size(); ++i) {
         const Hero& hero = heroes[i];
         const Rectangle slot = Config::GetHeroSlotRect(i);
         const bool isActive = hero.activeTimer > 0.0f;
-        const bool isReady = hero.currentCooldown <= 0.0f;
+        const bool isAmmoHero = hero.maxAmmo > 0;
+        const bool isCrafting = isAmmoHero && hero.isCrafting;
+        const bool isReady = isAmmoHero ? (!isCrafting && hero.currentAmmo > 0) : (hero.currentCooldown <= 0.0f);
         const bool isAiming = (hero.type == HeroType::Grenadier && grenadierAiming_ && isReady);
 
         Color topBg = Color{36, 33, 32, 255};
@@ -1693,8 +1813,13 @@ void Game::DrawHud() const {
 
         DrawWeatheredCard(slot, topBg, botBg, border, borderThick);
 
-        // Vertical cooldown overlay curtain on card
-        if (!isReady && !isActive && hero.cooldownDuration > 0.0f) {
+        // Vertical crafting/cooldown overlay curtain on card
+        if (isCrafting && hero.craftDuration > 0.0f) {
+            const float remainingRatio = std::clamp(hero.craftTimer / hero.craftDuration, 0.0f, 1.0f);
+            const float overlayH = (slot.height - 4.0f) * remainingRatio;
+            DrawRectangle(static_cast<int>(slot.x) + 2, static_cast<int>(slot.y) + 2,
+                          static_cast<int>(slot.width) - 4, static_cast<int>(overlayH), Color{8, 10, 14, 130});
+        } else if (!isAmmoHero && !isReady && !isActive && hero.cooldownDuration > 0.0f) {
             const float remainingRatio = std::clamp(hero.currentCooldown / hero.cooldownDuration, 0.0f, 1.0f);
             const float overlayH = (slot.height - 4.0f) * remainingRatio;
             DrawRectangle(static_cast<int>(slot.x) + 2, static_cast<int>(slot.y) + 2,
@@ -1716,7 +1841,10 @@ void Game::DrawHud() const {
             const float activeAngle = 360.0f * std::clamp(hero.activeTimer / hero.activeDuration, 0.0f, 1.0f);
             DrawCircleSector(emblemCenter, emblemRadius, -90.0f, -90.0f + activeAngle, 24,
                              Color{72, 212, 255, 95});
-        } else if (!isReady && hero.cooldownDuration > 0.0f) {
+        } else if (isCrafting && hero.craftDuration > 0.0f) {
+            const float craftAngle = 360.0f * std::clamp(hero.craftTimer / hero.craftDuration, 0.0f, 1.0f);
+            DrawCircleSector(emblemCenter, emblemRadius, -90.0f, -90.0f + craftAngle, 24, Color{10, 12, 16, 175});
+        } else if (!isAmmoHero && !isReady && hero.cooldownDuration > 0.0f) {
             const float cdAngle = 360.0f * std::clamp(hero.currentCooldown / hero.cooldownDuration, 0.0f, 1.0f);
             DrawCircleSector(emblemCenter, emblemRadius, -90.0f, -90.0f + cdAngle, 24, Color{10, 12, 16, 175});
         }
@@ -1728,17 +1856,40 @@ void Game::DrawHud() const {
         DrawUiText(uiFont, hero.name, slot.x + 29.0f, slot.y + 8.0f, 13.0f, Config::ColorTextPrimary);
 
         if (isAiming) {
-            DrawUiText(uiFont, "AIMING", slot.x + 9.0f, slot.y + 34.0f, 13.5f, Color{255, 198, 86, 255});
+            DrawUiText(uiFont, "AIMING", slot.x + 9.0f, slot.y + 30.0f, 12.0f, Color{255, 198, 86, 255});
         } else if (isActive) {
             char activeText[24];
             std::snprintf(activeText, sizeof(activeText), "ACTIVE %.1fs", hero.activeTimer);
             DrawUiText(uiFont, activeText, slot.x + 9.0f, slot.y + 34.0f, 12.0f, Config::ColorShieldBarrier);
+        } else if (isCrafting) {
+            DrawUiText(uiFont, "CRAFTING...", slot.x + 9.0f, slot.y + 34.0f, 12.0f, Config::ColorAccentAmber);
+        } else if (isAmmoHero) {
+            char ammoText[16];
+            std::snprintf(ammoText, sizeof(ammoText), "%d/%d", hero.currentAmmo, hero.maxAmmo);
+            DrawUiText(uiFont, ammoText, slot.x + 9.0f, slot.y + 31.0f, 12.5f, Config::ColorHeroReadyText);
         } else if (isReady) {
             DrawUiText(uiFont, "READY", slot.x + 9.0f, slot.y + 34.0f, 13.5f, Config::ColorHeroReadyText);
         } else {
             char cdText[24];
             std::snprintf(cdText, sizeof(cdText), "%.1fs", hero.currentCooldown);
             DrawUiText(uiFont, cdText, slot.x + 9.0f, slot.y + 34.0f, 13.0f, Config::ColorAccentAmber);
+        }
+
+        // Draw ammo pips on HUD card for Grenadier & Archer when not crafting
+        if (isAmmoHero && !isCrafting) {
+            const float pipStartX = slot.x + 12.0f;
+            const float pipY = slot.y + 50.0f;
+            const float pipStep = 10.5f;
+            const Color pipCol =
+                (hero.type == HeroType::Grenadier) ? Color{255, 168, 62, 255} : Color{255, 224, 96, 255};
+            for (int p = 0; p < hero.maxAmmo; ++p) {
+                const float px = pipStartX + static_cast<float>(p) * pipStep;
+                if (p < hero.currentAmmo) {
+                    DrawCircleV(Vector2{px, pipY}, 3.0f, pipCol);
+                } else {
+                    DrawCircleLines(static_cast<int>(px), static_cast<int>(pipY), 3.0f, Color{102, 94, 86, 200});
+                }
+            }
         }
     }
 

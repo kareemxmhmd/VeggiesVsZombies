@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Assets.h"
+#include "Audio.h"
 #include "Decals.h"
 #include "Hero.h"
 #include "Particles.h"
@@ -84,6 +85,7 @@ private:
     PlacementSystem placement_;
     HeroManager heroes_;
     AssetManager assets_;
+    AudioManager audio_;
     ParticleSystem particles_;
     DecalSystem decals_;
     WeatherSystem weather_;
@@ -101,6 +103,7 @@ private:
     float chainsawSparkTimer_ = 0.0f;
 
     RenderTexture2D worldTarget_{};
+    RenderTexture2D screenTarget_{};
     Shader atmosphereShader_{};
     int timeLoc_ = -1;
     int resolutionLoc_ = -1;

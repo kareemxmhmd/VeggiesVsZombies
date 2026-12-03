@@ -27,6 +27,11 @@ struct Hero {
     float currentCooldown = 0.0f;
     float activeDuration = 0.0f;
     float activeTimer = 0.0f;
+    int maxAmmo = 0;
+    int currentAmmo = 0;
+    float craftDuration = 0.0f;
+    float craftTimer = 0.0f;
+    bool isCrafting = false;
     float scaleX = 1.0f;
     float scaleY = 1.0f;
     float attackAnimTimer = 0.0f;

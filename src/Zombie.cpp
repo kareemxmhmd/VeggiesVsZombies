@@ -20,7 +20,7 @@ constexpr std::array<ZombieDefinition, kZombieTypeCount> kZombieDefinitions{{
         ZombieType::Villager,
         "Villager",
         "VL",
-        20.0f,
+        26.0f,
         120.0f,
         38.0f,
         20.0f,
@@ -34,7 +34,7 @@ constexpr std::array<ZombieDefinition, kZombieTypeCount> kZombieDefinitions{{
         ZombieType::AxeThrower,
         "AxeThrower",
         "AX",
-        20.0f,
+        26.0f,
         140.0f,
         35.0f,
         18.0f,
@@ -48,7 +48,7 @@ constexpr std::array<ZombieDefinition, kZombieTypeCount> kZombieDefinitions{{
         ZombieType::Chainsaw,
         "Chainsaw",
         "CS",
-        28.0f,
+        36.0f,
         550.0f,
         22.0f,
         60.0f,
@@ -273,7 +273,7 @@ void DrawZombie(const Zombie& zombie, const AssetManager& assets) {
     }
 
     const SpriteSheet& sprite = assets.GetZombieSprite(zombie.type);
-    const float spriteSize = zombie.radius * (zombie.isBoss ? 2.75f : 2.55f);
+    const float spriteSize = zombie.radius * (zombie.isBoss ? 2.85f : 2.70f);
     const Rectangle dst{zombie.position.x + strikeLeanX, zombie.position.y + shambleBob, spriteSize, spriteSize};
     const Vector2 origin{spriteSize * 0.5f, spriteSize * 0.5f};
 

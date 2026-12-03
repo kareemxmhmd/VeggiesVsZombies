@@ -270,8 +270,8 @@ void DrawPlant(const Plant& plant, const AssetManager& assets, float timeSeconds
                       plant.radius * 0.94f * plant.scaleX, plant.radius * 0.42f, 150);
 
     const SpriteSheet& sprite = assets.GetPlantSprite(plant.type);
-    const float drawWidth = plant.radius * 2.35f * (1.0f + breath * 0.035f) * plant.scaleX;
-    const float drawHeight = plant.radius * 2.35f * (1.0f - breath * 0.045f) * plant.scaleY;
+    const float drawWidth = plant.radius * 2.55f * (1.0f + breath * 0.035f) * plant.scaleX;
+    const float drawHeight = plant.radius * 2.55f * (1.0f - breath * 0.045f) * plant.scaleY;
     const float bobOffsetY = -breath * 1.5f;
 
     const Rectangle dst{plant.position.x, plant.position.y + bobOffsetY, drawWidth, drawHeight};

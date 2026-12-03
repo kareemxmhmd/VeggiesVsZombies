@@ -16,7 +16,7 @@ inline constexpr const char* WindowTitle = "Veggies vs. Zombies";
 inline constexpr float WallMaxHP = 1000.0f;
 inline constexpr float StartingWater = 100.0f;
 inline constexpr float WaterRegenPerSec = 5.0f;
-inline constexpr float DefaultPlantRadius = 24.0f;
+inline constexpr float DefaultPlantRadius = 30.0f;
 
 // Wave Timing
 inline constexpr float InitialWaveDelay = 1.5f;

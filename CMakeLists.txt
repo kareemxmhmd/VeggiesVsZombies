@@ -36,9 +36,11 @@ add_executable(${PROJECT_NAME}
     src/Projectile.cpp
     src/Hero.cpp
     src/Assets.cpp
+    src/Audio.cpp
     src/Particles.cpp
     src/Decals.cpp
     src/Weather.cpp
+    $<$<PLATFORM_ID:Windows>:src/app.rc>
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE

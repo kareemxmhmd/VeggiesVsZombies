@@ -678,55 +678,128 @@ void DrawManorHouseBackdrop(const AssetManager& assets, float timeSeconds) {
     const int hw = static_cast<int>(Config::HouseBounds.width);
     const int hh = static_cast<int>(Config::HouseBounds.height);
 
-    // Gradient dark timber cabin wall
-    DrawRectangleGradientH(hx, hy, hw, hh, Color{24, 19, 17, 255}, Color{42, 33, 29, 255});
-
-    // Stone foundation along the bottom
-    DrawRectangle(hx, Config::ScreenHeight - 46, hw, 46, Color{48, 44, 42, 255});
-    for (int x = hx; x < hx + hw; x += 34) {
-        DrawRectangleLines(x, Config::ScreenHeight - 46, 34, 24, Color{26, 24, 24, 255});
-        DrawRectangleLines(x + 16, Config::ScreenHeight - 22, 34, 22, Color{26, 24, 24, 255});
+    // 1. Stone chimney rising behind the roof on the left
+    DrawRectangle(hx + 18, hy - 2, 34, 42, Color{44, 42, 44, 255});
+    DrawRectangleLines(hx + 18, hy - 2, 34, 42, Color{24, 22, 24, 255});
+    DrawRectangle(hx + 14, hy - 2, 42, 8, Color{58, 54, 54, 255});
+    // Subtle hearth smoke wisps
+    for (int s = 0; s < 3; ++s) {
+        const float phase = std::fmod(timeSeconds * 0.45f + static_cast<float>(s) * 0.33f, 1.0f);
+        const float sx = static_cast<float>(hx + 35) - phase * 18.0f + std::sin(timeSeconds * 2.0f + static_cast<float>(s)) * 4.0f;
+        const float sy = static_cast<float>(hy - 6) - phase * 24.0f;
+        const unsigned char alpha = static_cast<unsigned char>((1.0f - phase) * 58.0f);
+        DrawCircleV(Vector2{sx, sy}, 7.0f + phase * 8.0f, Color{140, 148, 156, alpha});
     }
 
-    // Weathered cabin planks & vertical grain seams
-    for (int y = hy + 26; y < Config::ScreenHeight - 46; y += 26) {
-        DrawLine(hx, y, hx + hw, y, Color{22, 16, 15, 255});
-        DrawLine(hx, y + 1, hx + hw, y + 1, Color{54, 42, 36, 90});
+    // 2. Main Tudor / Manor timber-and-plaster facade
+    DrawRectangleGradientH(hx, hy + 46, hw, hh - 46, Color{26, 21, 19, 255}, Color{46, 37, 32, 255});
+
+    // Subtle aged stone-and-plaster horizontal siding
+    for (int y = hy + 56; y < Config::ScreenHeight - 62; y += 22) {
+        DrawLine(hx, y, hx + hw, y, Color{20, 16, 15, 210});
+        DrawLine(hx, y + 1, hx + hw, y + 1, Color{62, 50, 44, 65});
     }
 
-    // Heavy structural timber columns
-    DrawRectangle(0, hy, 18, hh, Color{46, 34, 27, 255});
-    DrawRectangle(198, hy, 22, hh, Color{52, 38, 30, 255});
-    DrawRectangleLines(198, hy, 22, hh, Color{28, 20, 16, 255});
-
-    // Shingled eaves overhang
-    DrawRectangle(0, hy, hw + 8, 24, Color{26, 21, 20, 255});
-    for (int x = 0; x < hw; x += 20) {
-        DrawRectangleLines(x, hy + 10, 20, 14, Color{42, 34, 30, 255});
+    // Half-timbered vertical & diagonal Tudor cross-beams between floors
+    const Color beamCol{48, 35, 27, 255};
+    const Color beamEdge{22, 15, 12, 255};
+    for (int y = hy + 135; y < Config::ScreenHeight - 80; y += 170) {
+        DrawRectangle(hx, y, hw, 12, beamCol);
+        DrawRectangleLines(hx, y, hw, 12, beamEdge);
+        // Diagonal timber braces
+        DrawLineEx(Vector2{static_cast<float>(hx + 16), static_cast<float>(y + 12)},
+                   Vector2{static_cast<float>(hx + 64), static_cast<float>(y + 52)}, 6.0f, beamCol);
+        DrawLineEx(Vector2{static_cast<float>(hx + hw - 22), static_cast<float>(y + 12)},
+                   Vector2{static_cast<float>(hx + hw - 68), static_cast<float>(y + 52)}, 6.0f, beamCol);
     }
+
+    // Heavy structural corner & front timber columns
+    DrawRectangle(0, hy + 46, 16, hh - 46, Color{42, 30, 24, 255});
+    DrawRectangle(196, hy + 46, 24, hh - 46, Color{54, 40, 31, 255});
+    DrawRectangleLines(196, hy + 46, 24, hh - 46, Color{24, 17, 14, 255});
+
+    // 3. Stone masonry foundation along the bottom + heavy oak front door
+    DrawRectangle(hx, Config::ScreenHeight - 62, hw, 62, Color{46, 43, 42, 255});
+    for (int x = hx; x < hx + hw; x += 32) {
+        DrawRectangle(x + 2, Config::ScreenHeight - 60, 28, 26, Color{58, 54, 52, 255});
+        DrawRectangleLines(x, Config::ScreenHeight - 62, 32, 30, Color{24, 22, 22, 255});
+        DrawRectangleLines(x + 14, Config::ScreenHeight - 32, 32, 32, Color{24, 22, 22, 255});
+    }
+
+    // Iron-studded oak manor door at bottom-right of facade
+    const Rectangle doorRect{138.0f, static_cast<float>(Config::ScreenHeight - 86), 48.0f, 86.0f};
+    DrawRectangleRec(doorRect, Color{52, 34, 24, 255});
+    DrawRectangle(static_cast<int>(doorRect.x) + 4, static_cast<int>(doorRect.y) + 4, 40, 78, Color{66, 44, 30, 255});
+    DrawLine(static_cast<int>(doorRect.x) + 24, static_cast<int>(doorRect.y) + 4,
+             static_cast<int>(doorRect.x) + 24, static_cast<int>(doorRect.y) + 82, Color{30, 20, 14, 255});
+    DrawRectangle(static_cast<int>(doorRect.x) + 4, static_cast<int>(doorRect.y) + 22, 40, 6, Color{36, 38, 42, 255});
+    DrawRectangle(static_cast<int>(doorRect.x) + 4, static_cast<int>(doorRect.y) + 58, 40, 6, Color{36, 38, 42, 255});
+    DrawCircle(static_cast<int>(doorRect.x) + 36, static_cast<int>(doorRect.y) + 44, 3.0f, Color{192, 158, 84, 255});
+    DrawRectangleLinesEx(doorRect, 2.0f, Color{26, 18, 14, 255});
+
+    // 4. Pitched slate-shingle roof overhang at top of the manor
+    const Vector2 roofPeak{static_cast<float>(hx), static_cast<float>(hy)};
+    const Vector2 roofEaveRight{static_cast<float>(hx + hw + 14), static_cast<float>(hy + 50)};
+    const Vector2 roofBaseLeft{static_cast<float>(hx), static_cast<float>(hy + 50)};
+    DrawTriangle(roofPeak, roofBaseLeft, roofEaveRight, Color{28, 30, 36, 255});
+    // Roof shingle tiers & rain-slicked ridge highlight
+    for (int r = 1; r <= 3; ++r) {
+        const float t = static_cast<float>(r) / 4.0f;
+        const float ry = static_cast<float>(hy) + 50.0f * t;
+        const float rxEnd = static_cast<float>(hx) + static_cast<float>(hw + 14) * t;
+        DrawLineEx(Vector2{static_cast<float>(hx), ry}, Vector2{rxEnd, ry}, 1.5f, Color{46, 50, 58, 220});
+    }
+    DrawLineEx(roofPeak, roofEaveRight, 3.0f, Color{72, 76, 86, 255});
+    // Heavy wooden fascia beam beneath eaves
+    DrawRectangle(hx, hy + 46, hw + 10, 10, Color{42, 30, 24, 255});
+    DrawRectangleLines(hx, hy + 46, hw + 10, 10, Color{22, 16, 14, 255});
+
     DrawRectangleLinesEx(Config::HouseBounds, 2.0f, Config::ColorHouseBorder);
 
-    // Warm glowing lantern windows behind each Hero spot
+    // 5. Warm glowing gothic/mullioned windows with wooden shutters & iron grates
     const float flicker = 0.86f + 0.14f * std::sin(timeSeconds * 6.5f);
-    const unsigned char glowAlpha = static_cast<unsigned char>(195.0f * flicker);
+    const unsigned char glowAlpha = static_cast<unsigned char>(205.0f * flicker);
     for (std::size_t i = 0; i < Config::HeroPositions.size(); ++i) {
-        const float winY = Config::HeroPositions[i].y - 34.0f;
-        const Rectangle windowFrame{28.0f, winY, 46.0f, 66.0f};
-        DrawRectangleRec(windowFrame, Color{28, 21, 18, 255});
-        DrawRectangleGradientV(static_cast<int>(windowFrame.x) + 4, static_cast<int>(windowFrame.y) + 4, 38, 58,
-                               Color{245, 178, 84, glowAlpha}, Color{196, 108, 36, glowAlpha});
-        DrawLine(static_cast<int>(windowFrame.x) + 23, static_cast<int>(windowFrame.y) + 4,
-                 static_cast<int>(windowFrame.x) + 23, static_cast<int>(windowFrame.y) + 62, Color{36, 26, 22, 255});
-        DrawLine(static_cast<int>(windowFrame.x) + 4, static_cast<int>(windowFrame.y) + 33,
-                 static_cast<int>(windowFrame.x) + 42, static_cast<int>(windowFrame.y) + 33, Color{36, 26, 22, 255});
-        DrawRectangleLinesEx(windowFrame, 2.0f, Color{72, 56, 46, 255});
+        const float winY = Config::HeroPositions[i].y - 38.0f;
+        const Rectangle windowFrame{24.0f, winY, 48.0f, 68.0f};
+
+        // Wooden shutters flanking the window
+        DrawRectangle(static_cast<int>(windowFrame.x) - 12, static_cast<int>(winY) + 2, 11, 64, Color{44, 31, 24, 255});
+        DrawRectangleLines(static_cast<int>(windowFrame.x) - 12, static_cast<int>(winY) + 2, 11, 64, Color{22, 15, 12, 255});
+        DrawRectangle(static_cast<int>(windowFrame.x + windowFrame.width) + 1, static_cast<int>(winY) + 2, 11, 64, Color{44, 31, 24, 255});
+        DrawRectangleLines(static_cast<int>(windowFrame.x + windowFrame.width) + 1, static_cast<int>(winY) + 2, 11, 64, Color{22, 15, 12, 255});
+
+        // Stone sill & arched header
+        DrawRectangle(static_cast<int>(windowFrame.x) - 4, static_cast<int>(winY + windowFrame.height), 56, 6, Color{68, 62, 58, 255});
+        DrawRectangleRec(windowFrame, Color{24, 18, 16, 255});
+        DrawRectangleGradientV(static_cast<int>(windowFrame.x) + 4, static_cast<int>(windowFrame.y) + 4, 40, 60,
+                               Color{250, 184, 88, glowAlpha}, Color{198, 108, 36, glowAlpha});
+        // Mullions & iron grate
+        DrawLine(static_cast<int>(windowFrame.x) + 24, static_cast<int>(windowFrame.y) + 4,
+                 static_cast<int>(windowFrame.x) + 24, static_cast<int>(windowFrame.y) + 64, Color{32, 24, 20, 255});
+        DrawLine(static_cast<int>(windowFrame.x) + 14, static_cast<int>(windowFrame.y) + 4,
+                 static_cast<int>(windowFrame.x) + 14, static_cast<int>(windowFrame.y) + 64, Color{32, 24, 20, 175});
+        DrawLine(static_cast<int>(windowFrame.x) + 34, static_cast<int>(windowFrame.y) + 4,
+                 static_cast<int>(windowFrame.x) + 34, static_cast<int>(windowFrame.y) + 64, Color{32, 24, 20, 175});
+        DrawLine(static_cast<int>(windowFrame.x) + 4, static_cast<int>(windowFrame.y) + 34,
+                 static_cast<int>(windowFrame.x) + 44, static_cast<int>(windowFrame.y) + 34, Color{32, 24, 20, 255});
+        DrawRectangleLinesEx(windowFrame, 2.0f, Color{78, 60, 48, 255});
+
+        // Hanging iron lantern on the right timber column next to each hero
+        const int lx = 192;
+        const int ly = static_cast<int>(Config::HeroPositions[i].y) - 24;
+        DrawLine(lx, ly - 8, lx + 12, ly - 8, Color{32, 34, 38, 255});
+        DrawRectangle(lx - 4, ly - 4, 8, 11, Color{248, 184, 88, glowAlpha});
+        DrawRectangleLines(lx - 4, ly - 4, 8, 11, Color{32, 34, 38, 255});
     }
 
-    // Additive warm window light pools
+    // Additive warm window & lantern light pools
     BeginBlendMode(BLEND_ADDITIVE);
     for (std::size_t i = 0; i < Config::HeroPositions.size(); ++i) {
-        const Vector2 winCenter{51.0f, Config::HeroPositions[i].y};
-        DrawAdditiveGlow(assets, winCenter, 125.0f, Color{255, 152, 58, static_cast<unsigned char>(72.0f * flicker)});
+        const Vector2 winCenter{48.0f, Config::HeroPositions[i].y};
+        DrawAdditiveGlow(assets, winCenter, 130.0f, Color{255, 152, 58, static_cast<unsigned char>(76.0f * flicker)});
+        const Vector2 lanternCenter{192.0f, Config::HeroPositions[i].y - 22.0f};
+        DrawAdditiveGlow(assets, lanternCenter, 58.0f, Color{255, 168, 72, static_cast<unsigned char>(62.0f * flicker)});
     }
     EndBlendMode();
 }
